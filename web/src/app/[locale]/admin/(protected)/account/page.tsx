@@ -31,13 +31,21 @@ export default function AdminAccountPage() {
   }
 
   useEffect(() => {
-    void loadUsers();
+    let active = true;
     void (async () => {
-      const res = await fetch("/api/admin/me");
-      if (!res.ok) return;
-      const data = await res.json();
+      const usersRes = await fetch("/api/admin/users");
+      if (usersRes.ok && active) {
+        const data = await usersRes.json();
+        setUsers(data.users || []);
+      }
+      const meRes = await fetch("/api/admin/me");
+      if (!meRes.ok || !active) return;
+      const data = await meRes.json();
       setMe(data.email || "");
     })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function onPassword(e: FormEvent<HTMLFormElement>) {
