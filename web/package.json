@@ -45,7 +45,7 @@
     "embedded-postgres": "^18.6.0-beta.19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "playwright": "^1.65.0",
+    "playwright": "^1.66.0",
     "postcss": "^8.5.33",
     "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
