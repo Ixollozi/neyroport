@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { LeadStatus, Prisma } from "@prisma/client";
+import { LeadStatus, Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/server/db";
 import { requireAdmin } from "@/server/auth/require-admin";
 

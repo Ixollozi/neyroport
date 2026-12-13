@@ -1,10 +1,10 @@
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 enum LeadStatus {
@@ -22,6 +22,8 @@ model AdminUser {
   id           String     @id @default(cuid())
   email        String     @unique
   passwordHash String
+  totpSecret   String?
+  totpEnabledAt DateTime?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   auditLogs    AuditLog[]

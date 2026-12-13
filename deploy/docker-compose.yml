@@ -4,10 +4,12 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-neyroport}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neyroport}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
       POSTGRES_DB: ${POSTGRES_DB:-neyroport}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in deploy/.env}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-neyroport} -d ${POSTGRES_DB:-neyroport}"]
       interval: 10s
@@ -23,7 +25,9 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-neyroport}:${POSTGRES_PASSWORD:-neyroport}@db:5432/${POSTGRES_DB:-neyroport}
+      # Runtime connects as the least-privilege app role; migrations use the owner role.
+      DATABASE_URL: postgresql://neyroport_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in deploy/.env}@db:5432/${POSTGRES_DB:-neyroport}
+      MIGRATE_DATABASE_URL: postgresql://${POSTGRES_USER:-neyroport}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@db:5432/${POSTGRES_DB:-neyroport}
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
       ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
@@ -44,9 +48,11 @@ services:
     environment:
       PGHOST: db
       PGUSER: ${POSTGRES_USER:-neyroport}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-neyroport}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
       PGDATABASE: ${POSTGRES_DB:-neyroport}
       BACKUP_DIR: /backups
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?set BACKUP_AGE_RECIPIENT (age public key) in deploy/.env}
+      LEAD_RETENTION_DAYS: ${LEAD_RETENTION_DAYS:-365}
     volumes:
       - backups:/backups
       - media:/media:ro

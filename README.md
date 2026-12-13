@@ -1,65 +1,72 @@
 # NeyroPort Uzbekistan
 
-Пересборка [neyroport.ru](https://neyroport.ru/) под рынок Узбекистана.
+Сайт NeyroPort, адаптированный для рынка Узбекистана: публичная часть на узбекском и русском языках, заявки от пациентов и админ-панель для управления контентом.
 
-Приложение: [`web/`](web/README.md). Публичный UI — 1:1 clone; админка и API — отдельно (см. `AGENTS.md`).
+Дизайн и структура главной страницы повторяют оригинальный сайт, а контент адаптирован под Узбекистан: телефоны, цены, SEO и локальные страницы.
 
-## Local development
+## Демо
 
-```bash
-cd web
-cp .env.example .env   # if needed
-npm install
+![Демо: прокрутка главной страницы NeyroPort](docs/media/demo.gif)
 
-# Postgres without Docker (Windows OK even under Admin):
-npm run db:dev
+[Полное видео в высоком качестве (MP4)](docs/media/demo.mp4)
 
-# or Docker:
-# docker compose -f ../deploy/docker-compose.dev.yml up -d
-# npx prisma migrate deploy && npm run db:bootstrap && npm run db:seed-content
+Запись локальной версии: прокрутка главной страницы, переключатель языка, блоки о методе, статистика и подвал с контактами.
 
-npm run dev
+---
+
+## Что внутри
+
+**Публичный сайт**
+
+- Двуязычный интерфейс (узбекский и русский) с маршрутизацией по языку
+- Страницы о методе, заболеваниях, институтах, новостях, публикациях, отзывах, FAQ, контактах и реквизитах
+- Адаптивная вёрстка и анимации на прокрутке
+- Форма заявки с проверкой телефона, ограничением частоты запросов и уведомлениями в Telegram
+- SEO: метаданные, `sitemap.xml`, `robots.txt`, манифест
+
+**Админ-панель**
+
+- Авторизация по сессии (iron-session) и хеширование паролей (bcrypt)
+- Управление контентом: новости, отзывы, FAQ, учреждения, настройки сайта
+- Работа с заявками: просмотр, массовые действия, экспорт
+- Пользователи и журнал действий (audit log)
+
+---
+
+## Стек
+
+| Слой | Технологии |
+|---|---|
+| Фреймворк | Next.js (App Router), React, TypeScript |
+| Интернационализация | next-intl |
+| Анимации и UI | Framer Motion, Lucide Icons |
+| Данные | PostgreSQL 16, Prisma ORM |
+| Безопасность | iron-session, bcryptjs, zod, rate limiting |
+| Логи и мониторинг | pino, эндпоинт `/api/health` |
+| Инфраструктура | Docker Compose, nginx, cron-бэкапы |
+
+---
+
+## Архитектура
+
+```
+web/
+├── src/
+│   ├── app/          маршруты: публичный сайт [locale], админка, API
+│   ├── components/   UI-компоненты: главная, страницы, админка
+│   ├── content/      контент и фолбэк, если в БД нет записи
+│   ├── server/       БД, авторизация, заявки, настройки, логи
+│   └── i18n/         языки и маршрутизация
+├── prisma/           схема базы и миграции
+└── scripts/
+    ├── ops/          запуск и обслуживание: БД, админ, контент, смоук-тест
+    └── clone/        инструменты сверки с оригиналом (захват, аудит)
+deploy/               Docker Compose, nginx, резервное копирование
 ```
 
-Check: http://localhost:3000/api/health → `{"ok":true,"db":true}`
+**Ключевые решения**
 
-- Site: http://localhost:3000 → `/uz` (also `/ru`)
-- Admin: `/uz/admin/login` (`ADMIN_BOOTSTRAP_*` from `.env`)
-- Smoke: `npm run smoke`
-
-### Env (never commit secrets)
-
-| Variable | Purpose |
-|----------|---------|
-| `DATABASE_URL` | Postgres connection |
-| `SESSION_SECRET` | iron-session cookie (≥32 chars) |
-| `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` | first admin upsert |
-| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | lead notify (optional) |
-| `NOTIFY_WEBHOOK_URL` | alternate lead webhook (optional) |
-| `LOG_LEVEL` | pino level |
-
-Contacts and CMS content come from Postgres with fallback to `web/src/content/site.ts`.
-
-## Production (VPS + Docker)
-
-```bash
-cd deploy
-cp .env.example .env   # fill SESSION_SECRET, DB password, admin bootstrap
-docker compose up -d --build
-```
-
-Stack: `web` (Next), `db` (Postgres 16), `nginx` (TLS/headers/body limit on `/api/leads`), `backup` (cron).
-
-### Restore Postgres
-
-```bash
-docker compose exec -T db pg_restore -U neyroport -d neyroport --clean --if-exists < backups/db/neyroport_YYYYMMDD_HHMMSS.dump
-```
-
-### Restore media
-
-```bash
-tar -xzf backups/media/media_YYYYMMDD_HHMMSS.tar.gz -C /path/to/public/media
-```
-
-Logrotate sample: `deploy/logrotate/neyroport`.
+- **Контент из БД с фолбэком.** Тексты и контакты берутся из PostgreSQL, а при их отсутствии используются значения по умолчанию из кода. Так сайт работает даже на пустой базе.
+- **Разделение публичной части и админки.** Админка использует собственные стили и не тянет шапку и анимации сайта.
+- **Защита формы заявки.** Валидация через zod, лимит запросов по IP, ограничение размера запроса на уровне nginx.
+- **Точный перенос дизайна.** Эталонные страницы перенесены с оригинала с контролем расхождений, поэтому их структура намеренно не переписывалась.

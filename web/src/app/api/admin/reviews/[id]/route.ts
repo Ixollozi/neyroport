@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ReviewKind } from "@prisma/client";
+import { ReviewKind } from "@/generated/prisma/client";
 import { z } from "zod";
 import { prisma } from "@/server/db";
 import { requireAdmin } from "@/server/auth/require-admin";

@@ -24,6 +24,33 @@ function isHttps(req: NextRequest) {
   return proto === "https" || req.nextUrl.protocol === "https:";
 }
 
+/**
+ * Content-Security-Policy with a per-request nonce for scripts. Styles keep
+ * 'unsafe-inline': the origin pages use inline style attributes for layout, and
+ * a nonce would disable them. Inline scripts are never allowed without the nonce.
+ */
+function buildCsp(nonce: string, req: NextRequest) {
+  const dev = process.env.NODE_ENV !== "production";
+  const parts = [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https://static.tildacdn.com https://thb.tildacdn.com https://neo.tildacdn.com",
+    "media-src 'self' blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${dev ? " ws: wss:" : ""}`,
+    "frame-src 'self'",
+    "frame-ancestors 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+  ];
+  if (!dev && isHttps(req)) parts.push("upgrade-insecure-requests");
+  return parts.join("; ");
+}
+
 function withSecurity(req: NextRequest, res: NextResponse, privateArea: boolean) {
   if (isHttps(req)) {
     res.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
@@ -35,7 +62,7 @@ function withSecurity(req: NextRequest, res: NextResponse, privateArea: boolean)
   return res;
 }
 
-export default async function middleware(req: NextRequest) {
+export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (pathname.startsWith("/api/")) {
@@ -50,23 +77,29 @@ export default async function middleware(req: NextRequest) {
     return withSecurity(req, NextResponse.next(), adminApi);
   }
 
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const csp = buildCsp(nonce, req);
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+  const nonceReq = new NextRequest(req, { headers: requestHeaders });
+
   const adminPage = isAdminPage(pathname);
   if (adminPage && !isAdminLoginPage(pathname)) {
     const res = NextResponse.next();
-    const session = await getIronSession<AdminSessionData>(
-      req,
-      res,
-      sessionOptions,
-    );
+    const session = await getIronSession<AdminSessionData>(req, res, sessionOptions);
     if (sessionSecretInsecure || !session.isLoggedIn) {
       const locale = pathname.startsWith("/ru") ? "ru" : "uz";
       const loginUrl = new URL(`/${locale}/admin/login`, req.url);
       loginUrl.searchParams.set("next", pathname);
-      return withSecurity(req, NextResponse.redirect(loginUrl), true);
+      const redirect = withSecurity(req, NextResponse.redirect(loginUrl), true);
+      redirect.headers.set("Content-Security-Policy", csp);
+      return redirect;
     }
   }
 
-  const response = intlMiddleware(req);
+  const response = intlMiddleware(nonceReq);
+  response.headers.set("Content-Security-Policy", csp);
   if (adminPage) {
     response.headers.set("x-np-admin", "1");
   }

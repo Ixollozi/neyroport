@@ -1,5 +1,5 @@
 import { prisma } from "@/server/db";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 
 export async function writeAudit(params: {
   action: string;

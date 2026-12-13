@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import DOMPurify from "isomorphic-dompurify";
 import { useLang } from "@/components/LangProvider";
 import { useLead } from "@/components/LeadModal";
 import { useSiteSettings } from "@/components/SiteSettingsProvider";
@@ -340,16 +341,34 @@ async function submitTildaForm(form: HTMLFormElement, locale: string) {
   }
 }
 
+// Only same-site media may be embedded in an iframe; everything else is dropped.
+const SAFE_IFRAME_SRC = /^\/media\//;
+
+let sanitizerConfigured = false;
+function configureSanitizer() {
+  if (sanitizerConfigured) return;
+  sanitizerConfigured = true;
+  DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+    if (node.tagName === "IFRAME" && !SAFE_IFRAME_SRC.test(node.getAttribute("src") || "")) {
+      node.parentNode?.removeChild(node);
+    }
+  });
+}
+
+/** Allow-list sanitizer for origin HTML: strips scripts, styles, event handlers and unsafe URLs. */
+function sanitizeHtml(html: string): string {
+  configureSanitizer();
+  return DOMPurify.sanitize(html, {
+    ADD_TAGS: ["iframe"],
+    ADD_ATTR: ["allow", "allowfullscreen", "frameborder", "autocomplete", "aria-hidden"],
+    FORBID_TAGS: ["style", "script", "object", "embed", "base", "meta", "link"],
+    ALLOW_DATA_ATTR: true,
+    KEEP_CONTENT: false,
+  });
+}
+
 function rewriteHtml(html: string, locale: string, phones: string[]) {
   let clean = html
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<\/?(?:script|object|embed|base|meta|link)\b[^>]*>/gi, "")
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(
-      /\s(href|src|action|formaction|xlink:href)\s*=\s*(["'])\s*(?:javascript|vbscript|data:text\/html)[^"']*\2/gi,
-      ' $1="#"',
-    )
     .replace(
       /(<input\b[^>]*name="form-spec-comments")/gi,
       '$1 autocomplete="off" aria-hidden="true"',
@@ -383,7 +402,7 @@ function rewriteHtml(html: string, locale: string, phones: string[]) {
 
   clean = clean.replace(/\s+action="https?:\/\/forms\.tildacdn\.com\/[^"]*"/gi, ' action="/api/leads"');
 
-  return clean
+  const rewritten = clean
     .replace(/href="([^"]*)"/g, (_, href) => {
       const mapped = mapHref(href, locale, phones);
       return `href="${href && !mapped ? "#" : mapped}"`;
@@ -391,6 +410,7 @@ function rewriteHtml(html: string, locale: string, phones: string[]) {
     .replace(/https?:\/\/(?:www\.)?neyroport\.ru(\/[^\s"'<]*)?/gi, (_, p) =>
       p && p !== "/" ? `https://neyroport.uz${p}` : "https://neyroport.uz/",
     );
+  return sanitizeHtml(rewritten);
 }
 
 function ink(color: string, bg: string) {

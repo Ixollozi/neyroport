@@ -4,10 +4,12 @@ import { prisma } from "@/server/db";
 import { requireAdmin } from "@/server/auth/require-admin";
 import { hashPassword } from "@/server/auth/password";
 import { writeAudit } from "@/server/audit/log";
+import { adminPasswordSchema } from "@/server/auth/password-policy";
+import { readJsonBody } from "@/server/security/request";
 
 const createSchema = z.object({
   email: z.string().email().max(200),
-  password: z.string().min(8).max(200),
+  password: adminPasswordSchema,
 });
 
 export async function GET(req: Request) {
@@ -25,7 +27,13 @@ export async function POST(req: Request) {
   const auth = await requireAdmin(req);
   if (!auth.ok) return auth.response;
 
-  const parsed = createSchema.safeParse(await req.json());
+  let body: unknown;
+  try {
+    body = await readJsonBody(req, 4 * 1024);
+  } catch {
+    return NextResponse.json({ ok: false, error: "invalid" }, { status: 400 });
+  }
+  const parsed = createSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ ok: false, error: "invalid" }, { status: 400 });
   }

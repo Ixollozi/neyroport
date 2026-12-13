@@ -2,6 +2,7 @@ import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import { site, SITE_URL } from "@/content/site";
 import { Inter } from "next/font/google";
 import type { AbstractIntlMessages } from "next-intl";
@@ -160,10 +161,11 @@ export default async function LocaleLayout({
     "\\u003c",
   );
 
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang={urlLocale} className={`${inter.variable} h-full`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: FIT_BOOTSTRAP }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: FIT_BOOTSTRAP }} />
       </head>
       <body className="min-h-full flex flex-col antialiased">
         <script

@@ -1,0 +1,17 @@
+# Keep the Docker build context small and free of secrets and local data.
+node_modules
+.next
+out
+coverage
+*.log
+logs
+.env
+.env.*
+!.env.example
+data
+next-env.d.ts
+*.tsbuildinfo
+# Reference copies of the original site, used only by local audit scripts.
+public/media/ref
+public/media/pages
+public/media/pulled

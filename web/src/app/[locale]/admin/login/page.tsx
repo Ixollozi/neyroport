@@ -18,6 +18,7 @@ export default function AdminLoginPage() {
   const search = useSearchParams();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [step, setStep] = useState<"password" | "totp">("password");
 
   useEffect(() => {
     void (async () => {
@@ -51,6 +52,40 @@ export default function AdminLoginPage() {
         );
         return;
       }
+      const data = (await res.json().catch(() => null)) as { step?: string } | null;
+      if (data?.step === "totp") {
+        setStep("totp");
+        return;
+      }
+      router.push(safeNext(search.get("next"), params.locale));
+      router.refresh();
+    } catch {
+      setError("Сервер недоступен. Попробуйте через минуту");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onTotp(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setPending(true);
+    setError("");
+    const fd = new FormData(e.currentTarget);
+    try {
+      const res = await fetch("/api/admin/login/totp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: String(fd.get("code") ?? "").trim() }),
+      });
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? "Неверный код или сессия истекла. Войдите заново"
+            : "Не удалось проверить код. Попробуйте позже",
+        );
+        if (res.status === 401) setStep("password");
+        return;
+      }
       router.push(safeNext(search.get("next"), params.locale));
       router.refresh();
     } catch {
@@ -72,6 +107,25 @@ export default function AdminLoginPage() {
         </div>
         <h1>Вход</h1>
         <p>Заявки, настройки сайта и контент</p>
+        {step === "totp" ? (
+        <form onSubmit={onTotp}>
+          <AdminField label="Код из приложения" hint="6 цифр из Google Authenticator или аналога">
+            <input
+              name="code"
+              inputMode="numeric"
+              pattern="\d{6}"
+              maxLength={6}
+              required
+              autoFocus
+              autoComplete="one-time-code"
+            />
+          </AdminField>
+          {error ? <AdminFlash tone="err">{error}</AdminFlash> : null}
+          <button type="submit" className="np-admin__btn np-admin__btn--block" disabled={pending}>
+            {pending ? "Проверяем…" : "Подтвердить"}
+          </button>
+        </form>
+        ) : (
         <form onSubmit={onSubmit}>
           <AdminField label="Email">
             <input
@@ -96,6 +150,7 @@ export default function AdminLoginPage() {
             {pending ? "Входим…" : "Войти"}
           </button>
         </form>
+        )}
       </div>
     </div>
   );

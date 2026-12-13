@@ -1,25 +1,30 @@
 /**
- * Create / update bootstrap admin from env:
- * ADMIN_BOOTSTRAP_EMAIL, ADMIN_BOOTSTRAP_PASSWORD
+ * Create the bootstrap admin from env (ADMIN_BOOTSTRAP_EMAIL, ADMIN_BOOTSTRAP_PASSWORD).
+ * An existing account is never overwritten: its password is changed only from the admin panel.
  */
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../../src/generated/prisma/client.ts";
 import bcrypt from "bcryptjs";
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 async function main() {
   const email = (process.env.ADMIN_BOOTSTRAP_EMAIL || "").toLowerCase().trim();
   const password = process.env.ADMIN_BOOTSTRAP_PASSWORD || "";
-  if (!email || password.length < 8) {
-    throw new Error("Set ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD (>=8)");
+  const strong = password.length >= 12 && /[A-Za-z]/.test(password) && /\d/.test(password);
+  if (!email) throw new Error("Set ADMIN_BOOTSTRAP_EMAIL");
+  const existing = await prisma.adminUser.findUnique({ where: { email } });
+  if (existing) {
+    console.log(`Admin exists, password left unchanged: ${existing.email}`);
+  } else {
+    if (!strong) {
+      throw new Error("ADMIN_BOOTSTRAP_PASSWORD must be >=12 characters with letters and digits");
+    }
+    const passwordHash = await bcrypt.hash(password, 12);
+    const admin = await prisma.adminUser.create({ data: { email, passwordHash } });
+    console.log(`Admin created: ${admin.email} (${admin.id})`);
   }
-  const passwordHash = await bcrypt.hash(password, 12);
-  const admin = await prisma.adminUser.upsert({
-    where: { email },
-    create: { email, passwordHash },
-    update: { passwordHash },
-  });
-  console.log(`Admin ready: ${admin.email} (${admin.id})`);
 
   const settings = await prisma.siteSettings.findUnique({ where: { id: "default" } });
   const defaultPhones = ["+998 90 952 29 99", "+998 90 914 34 42"];

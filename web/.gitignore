@@ -39,3 +39,6 @@ next-env.d.ts
 /data/leads.json
 /data/pg/
 !/data/.gitkeep
+
+# generated Prisma client (run `npx prisma generate`)
+/src/generated/

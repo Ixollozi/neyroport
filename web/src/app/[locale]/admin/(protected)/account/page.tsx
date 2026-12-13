@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { TotpPanel } from "@/components/admin/TotpPanel";
 import {
   AdminBadge,
   AdminEmpty,
@@ -57,7 +58,7 @@ export default function AdminAccountPage() {
         }),
       });
       if (!res.ok) {
-        setPwdErr("Неверный текущий пароль или слишком короткий новый");
+        setPwdErr("Неверный текущий пароль или новый не соответствует требованиям");
         return;
       }
       setPwdMsg("Пароль обновлён");
@@ -121,10 +122,10 @@ export default function AdminAccountPage() {
           >
             <form id="pwd-form" className="np-admin__form" onSubmit={onPassword}>
               <AdminField label="Текущий пароль">
-                <input name="currentPassword" type="password" required minLength={8} autoComplete="current-password" />
+                <input name="currentPassword" type="password" required minLength={12} autoComplete="current-password" />
               </AdminField>
-              <AdminField label="Новый пароль" hint="Минимум 8 символов">
-                <input name="newPassword" type="password" required minLength={8} autoComplete="new-password" />
+              <AdminField label="Новый пароль" hint="Минимум 12 символов, буквы и цифры">
+                <input name="newPassword" type="password" required minLength={12} autoComplete="new-password" />
               </AdminField>
               {pwdErr ? <AdminFlash tone="err">{pwdErr}</AdminFlash> : null}
               {pwdMsg ? <AdminFlash tone="ok">{pwdMsg}</AdminFlash> : null}
@@ -143,14 +144,16 @@ export default function AdminAccountPage() {
               <AdminField label="Email">
                 <input name="email" type="email" required autoComplete="off" />
               </AdminField>
-              <AdminField label="Временный пароль" hint="Менеджер сменит его после входа">
-                <input name="password" type="password" required minLength={8} autoComplete="new-password" />
+              <AdminField label="Временный пароль" hint="Минимум 12 символов, буквы и цифры">
+                <input name="password" type="password" required minLength={12} autoComplete="new-password" />
               </AdminField>
               {userErr ? <AdminFlash tone="err">{userErr}</AdminFlash> : null}
               {userMsg ? <AdminFlash tone="ok">{userMsg}</AdminFlash> : null}
             </form>
           </AdminPanel>
         </div>
+
+        <TotpPanel />
 
         <AdminPanel title="Кто имеет доступ" meta={`${users.length}`} body={false}>
           <div className="np-admin__table-wrap">

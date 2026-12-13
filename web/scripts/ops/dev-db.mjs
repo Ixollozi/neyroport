@@ -10,7 +10,7 @@ import { fileURLToPath } from "url";
 import EmbeddedPostgres from "embedded-postgres";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const root = path.join(__dirname, "..");
+const root = path.join(__dirname, "..", "..");
 const databaseDir = path.join(root, "data", "pg");
 const logFile = path.join(databaseDir, "server.log");
 
@@ -71,6 +71,40 @@ function waitPort(ms = 20000) {
   });
 }
 
+async function waitReady(ms = 45000) {
+  await waitPort(Math.min(ms, 20000));
+  const { Client } = await import("pg");
+  const start = Date.now();
+  let lastErr;
+  while (Date.now() - start < ms) {
+    const client = new Client({
+      host: "127.0.0.1",
+      port,
+      user,
+      password,
+      database: "postgres",
+      connectionTimeoutMillis: 2000,
+    });
+    try {
+      await client.connect();
+      await client.query("SELECT 1");
+      await client.end();
+      return;
+    } catch (err) {
+      lastErr = err;
+      try {
+        await client.end();
+      } catch {
+        /* ignore */
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  throw new Error(
+    `Postgres not ready on :${port}: ${lastErr?.message || lastErr}`,
+  );
+}
+
 function startViaScheduledTask() {
   if (process.platform !== "win32" || !fs.existsSync(pgCtl)) {
     return Promise.resolve(false);
@@ -96,8 +130,13 @@ Start-ScheduledTask -TaskName '${task}'
 }
 
 async function main() {
-  console.log("Initialising embedded Postgres…");
-  await pg.initialise();
+  const clusterReady = fs.existsSync(path.join(databaseDir, "PG_VERSION"));
+  if (!clusterReady) {
+    console.log("Initialising embedded Postgres…");
+    await pg.initialise();
+  } else {
+    console.log("Using existing Postgres data dir…");
+  }
 
   let started = false;
   try {
@@ -109,14 +148,14 @@ async function main() {
     console.warn(String(err?.message || err));
     const ok = await startViaScheduledTask();
     if (!ok) throw err;
-    await waitPort();
     started = true;
   }
 
   if (!started) throw new Error("Could not start Postgres");
+  await waitReady();
 
   const url = `postgresql://${user}:${password}@127.0.0.1:${port}/${database}?connection_limit=10&pool_timeout=20`;
-  await run("node", ["scripts/pg-ensure-db.mjs"], {
+  await run("node", ["scripts/ops/pg-ensure-db.mjs"], {
     DATABASE_URL: url,
     PGHOST: "127.0.0.1",
     PGPORT: String(port),
@@ -125,18 +164,18 @@ async function main() {
     PGDATABASE: database,
   });
   await run("npx", ["prisma", "migrate", "deploy"], { DATABASE_URL: url });
-  await run("node", ["scripts/bootstrap-admin.mjs"], {
+  await run("npx", ["tsx", "scripts/ops/bootstrap-admin.mjs"], {
     DATABASE_URL: url,
     ADMIN_BOOTSTRAP_EMAIL: process.env.ADMIN_BOOTSTRAP_EMAIL || "admin@neyroport.uz",
-    ADMIN_BOOTSTRAP_PASSWORD: process.env.ADMIN_BOOTSTRAP_PASSWORD || "changeme123",
+    ADMIN_BOOTSTRAP_PASSWORD: process.env.ADMIN_BOOTSTRAP_PASSWORD || "DevOnly-Admin2026",
   });
   if (fs.existsSync(path.join(root, "scripts", "seed-content.mjs"))) {
-    await run("node", ["scripts/seed-content.mjs"], { DATABASE_URL: url });
+    await run("npx", ["tsx", "scripts/ops/seed-content.mjs"], { DATABASE_URL: url });
   }
 
   console.log("\nDB is up. Check http://localhost:3000/api/health → {\"ok\":true,\"db\":true}");
   console.log("  Admin: http://localhost:3000/uz/admin/login");
-  console.log("  admin@neyroport.uz / changeme123");
+  console.log("  admin@neyroport.uz / DevOnly-Admin2026 (dev only)");
   console.log("Keep Postgres running, then: npm run dev\n");
 
   if (process.platform === "win32") {
